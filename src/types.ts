@@ -77,6 +77,7 @@ export interface UpdateConceptInput {
     summary?: string;
     why?: string;
     file_refs?: string[];
+    parent_id?: string | null;
   };
 }
 

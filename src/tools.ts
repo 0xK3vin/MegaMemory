@@ -200,6 +200,37 @@ export async function updateConcept(
     throw new Error(`Concept "${input.id}" not found.`);
   }
 
+  // Empty string parent_id means "make this concept a root".
+  const parentId =
+    input.changes.parent_id === undefined
+      ? undefined
+      : input.changes.parent_id === ""
+        ? null
+        : input.changes.parent_id;
+
+  if (parentId) {
+    if (parentId === input.id) {
+      throw new Error(`Concept "${input.id}" cannot be its own parent.`);
+    }
+    if (!db.nodeExists(parentId)) {
+      throw new Error(`Parent concept "${parentId}" does not exist.`);
+    }
+    // Walking up from the new parent must not reach the node being moved,
+    // otherwise the reparent would create a cycle.
+    const visited = new Set<string>();
+    let ancestorId: string | null = parentId;
+    while (ancestorId && !visited.has(ancestorId)) {
+      if (ancestorId === input.id) {
+        throw new Error(
+          `Cannot set parent of "${input.id}" to "${parentId}": it would create a cycle.`
+        );
+      }
+      visited.add(ancestorId);
+      const ancestor = db.getNode(ancestorId);
+      ancestorId = ancestor?.parent_id ?? null;
+    }
+  }
+
   // If summary or name changed, regenerate embedding
   let embedding: Buffer | undefined;
   if (input.changes.summary !== undefined || input.changes.name !== undefined) {
@@ -212,6 +243,7 @@ export async function updateConcept(
 
   const updated = db.updateNode(input.id, {
     ...input.changes,
+    parent_id: parentId,
     embedding,
   });
 
