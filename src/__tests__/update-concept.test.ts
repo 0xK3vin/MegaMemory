@@ -84,17 +84,18 @@ describe("updateConcept tool", () => {
     expect(db.getRootNodes().map((node) => node.id)).toContain("child");
   });
 
-  it("treats empty string parent_id as null and makes the concept a root", async () => {
+  it("treats empty string parent_id as omitted and keeps the current parent", async () => {
     insertTestNode("parent");
     insertTestNode("child", { parent_id: "parent" });
 
     await updateConcept(db, {
       id: "child",
-      changes: { parent_id: "" },
+      changes: { summary: "Updated summary", parent_id: "" },
     });
 
-    expect(db.getNode("child")!.parent_id).toBeNull();
-    expect(db.getRootNodes().map((node) => node.id)).toContain("child");
+    const node = db.getNode("child")!;
+    expect(node.summary).toBe("Updated summary");
+    expect(node.parent_id).toBe("parent");
   });
 
   it("rejects a non-existent parent without changing the node", async () => {

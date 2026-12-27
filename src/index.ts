@@ -335,7 +335,7 @@ async function startMcpServer() {
           .nullable()
           .optional()
           .describe(
-            "New parent concept ID; pass null or an empty string to make this concept a root"
+            "New parent concept ID; pass null to make this concept a root. Empty string is treated as omitted. The concept's own ID does not change."
           ),
       }),
     },

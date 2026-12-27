@@ -200,13 +200,10 @@ export async function updateConcept(
     throw new Error(`Concept "${input.id}" not found.`);
   }
 
-  // Empty string parent_id means "make this concept a root".
+  // Empty string parent_id is treated as omitted, matching createConcept.
+  // Only an explicit null makes the concept a root.
   const parentId =
-    input.changes.parent_id === undefined
-      ? undefined
-      : input.changes.parent_id === ""
-        ? null
-        : input.changes.parent_id;
+    input.changes.parent_id === "" ? undefined : input.changes.parent_id;
 
   if (parentId) {
     if (parentId === input.id) {
