@@ -316,6 +316,7 @@ export class KnowledgeDB {
       summary?: string;
       why?: string;
       file_refs?: string[];
+      parent_id?: string | null;
       embedding?: Buffer;
     }
   ): boolean {
@@ -341,6 +342,10 @@ export class KnowledgeDB {
     if (changes.file_refs !== undefined) {
       fields.push("file_refs = @file_refs");
       values.file_refs = JSON.stringify(changes.file_refs);
+    }
+    if (changes.parent_id !== undefined) {
+      fields.push("parent_id = @parent_id");
+      values.parent_id = changes.parent_id;
     }
     if (changes.embedding !== undefined) {
       fields.push("embedding = @embedding");

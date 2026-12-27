@@ -330,6 +330,13 @@ async function startMcpServer() {
         summary: z.string().optional().describe("Updated summary"),
         why: z.string().optional().describe("Updated rationale"),
         file_refs: z.array(z.string()).optional().describe("Updated file references"),
+        parent_id: z
+          .string()
+          .nullable()
+          .optional()
+          .describe(
+            "New parent concept ID; pass null to make this concept a root. Empty string is treated as omitted. The concept's own ID does not change."
+          ),
       }),
     },
     async (params) => {
