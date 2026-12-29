@@ -267,6 +267,7 @@ export async function runResolve(args: string[]): Promise<void> {
 
       // Remove loser first (before renaming winner to avoid ID collision)
       if (loser) {
+        db.moveChildren(loser.id, winner.id);
         db.hardDeleteNode(loser.id);
       }
 

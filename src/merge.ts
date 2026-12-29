@@ -190,10 +190,18 @@ export class MergeEngine {
     const insertedNodeIds = new Set<string>();
     const seenPreexistingEdgeKeys = new Set<string>();
 
-    const insertNodeOnce = (node: NodeRow): void => {
+    // Parents are also set after all nodes are inserted: a child can come before
+    // its parent, and a conflicted parent only exists under its suffixed IDs.
+    const deferredParents: Array<{ id: string; parent_id: string; side: "left" | "right" }> = [];
+    const deferParent = (id: string, node: NodeRow, side: "left" | "right"): void => {
+      if (node.parent_id) deferredParents.push({ id, parent_id: node.parent_id, side });
+    };
+
+    const insertNodeOnce = (node: NodeRow, side: "left" | "right"): void => {
       if (insertedNodeIds.has(node.id)) return;
       this.insertNodeAsIs(outputDb, node);
       insertedNodeIds.add(node.id);
+      deferParent(node.id, node, side);
     };
 
     const deferPreexistingEdge = (
@@ -241,9 +249,8 @@ export class MergeEngine {
         const preexistingAll = [...preexistingLeft, ...preexistingRight];
 
         // Carry forward all unresolved versions as-is.
-        for (const node of preexistingAll) {
-          insertNodeOnce(node);
-        }
+        for (const node of preexistingLeft) insertNodeOnce(node, "left");
+        for (const node of preexistingRight) insertNodeOnce(node, "right");
 
         // Ensure edges from clean nodes can still remap to a valid conflicted target.
         const leftTarget =
@@ -277,7 +284,7 @@ export class MergeEngine {
 
       if (!leftNode && rightNode) {
         // Only in right
-        insertNodeOnce(rightNode);
+        insertNodeOnce(rightNode, "right");
         if (rightNode.removed_at) {
           result.removedClean++;
         } else {
@@ -285,7 +292,7 @@ export class MergeEngine {
         }
       } else if (leftNode && !rightNode) {
         // Only in left
-        insertNodeOnce(leftNode);
+        insertNodeOnce(leftNode, "left");
         if (leftNode.removed_at) {
           result.removedClean++;
         } else {
@@ -294,7 +301,7 @@ export class MergeEngine {
       } else if (leftNode && rightNode) {
         if (nodesAreIdentical(leftNode, rightNode)) {
           // Identical — keep left's copy
-          insertNodeOnce(leftNode);
+          insertNodeOnce(leftNode, "left");
           if (leftNode.removed_at) {
             result.removedClean++;
           } else {
@@ -315,6 +322,8 @@ export class MergeEngine {
 
           this.insertConflictNode(outputDb, leftNode, leftSuffixed, mergeGroup, leftLabel, now);
           this.insertConflictNode(outputDb, rightNode, rightSuffixed, mergeGroup, rightLabel, now);
+          deferParent(leftSuffixed, leftNode, "left");
+          deferParent(rightSuffixed, rightNode, "right");
 
           // Defer edge handling for conflicting nodes
           const leftNodeEdges = leftEdgeMap.get(id) ?? [];
@@ -356,6 +365,10 @@ export class MergeEngine {
           }
         }
       }
+    }
+
+    for (const { id, parent_id, side } of deferredParents) {
+      outputDb.setParentRaw(id, idRemapping.get(`${side}:${parent_id}`) ?? parent_id);
     }
 
     // ---- PASS 2: Insert all edges ----
@@ -411,7 +424,7 @@ export class MergeEngine {
       summary: node.summary,
       why: node.why,
       file_refs: node.file_refs,
-      parent_id: node.parent_id,
+      parent_id: null, // set once all nodes are inserted
       created_by_task: node.created_by_task,
       created_at: node.created_at,
       updated_at: node.updated_at,
@@ -440,7 +453,7 @@ export class MergeEngine {
       summary: node.summary,
       why: node.why,
       file_refs: node.file_refs,
-      parent_id: node.parent_id,
+      parent_id: null, // set once all nodes are inserted
       created_by_task: node.created_by_task,
       created_at: node.created_at,
       updated_at: node.updated_at,

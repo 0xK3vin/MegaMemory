@@ -605,36 +605,34 @@ export class KnowledgeDB {
   }
 
   renameNodeId(oldId: string, newId: string): boolean {
-    // Temporarily disable foreign keys for the rename operation,
-    // since self-referencing FKs (parent_id → id) would block the update.
+    let changed = false;
     // Wrapped in a transaction so all 4 updates succeed or none do.
-    this.db.pragma("foreign_keys = OFF");
-    try {
-      let changed = false;
-      this.runInTransaction(() => {
-        const result = this.db
-          .prepare("UPDATE nodes SET id = @newId, updated_at = datetime('now') WHERE id = @oldId")
-          .run({ oldId, newId });
+    this.runInTransaction(() => {
+      // Self-referencing FKs (parent_id → id) would block the update, so check
+      // them on commit. "foreign_keys = OFF" has no effect inside a transaction,
+      // and callers may already have one open.
+      this.db.pragma("defer_foreign_keys = ON");
 
-        if (result.changes > 0) {
-          changed = true;
-          // Update parent_id references in children
-          this.db
-            .prepare("UPDATE nodes SET parent_id = @newId WHERE parent_id = @oldId")
-            .run({ oldId, newId });
-          // Update edge references
-          this.db
-            .prepare("UPDATE edges SET from_id = @newId WHERE from_id = @oldId")
-            .run({ oldId, newId });
-          this.db
-            .prepare("UPDATE edges SET to_id = @newId WHERE to_id = @oldId")
-            .run({ oldId, newId });
-        }
-      });
-      return changed;
-    } finally {
-      this.db.pragma("foreign_keys = ON");
-    }
+      const result = this.db
+        .prepare("UPDATE nodes SET id = @newId, updated_at = datetime('now') WHERE id = @oldId")
+        .run({ oldId, newId });
+
+      if (result.changes > 0) {
+        changed = true;
+        // Update parent_id references in children
+        this.db
+          .prepare("UPDATE nodes SET parent_id = @newId WHERE parent_id = @oldId")
+          .run({ oldId, newId });
+        // Update edge references
+        this.db
+          .prepare("UPDATE edges SET from_id = @newId WHERE from_id = @oldId")
+          .run({ oldId, newId });
+        this.db
+          .prepare("UPDATE edges SET to_id = @newId WHERE to_id = @oldId")
+          .run({ oldId, newId });
+      }
+    });
+    return changed;
   }
 
   getAllNodesRaw(): NodeRow[] {
@@ -649,6 +647,16 @@ export class KnowledgeDB {
     this.db
       .prepare("DELETE FROM edges WHERE from_id = ? OR to_id = ?")
       .run(nodeId, nodeId);
+  }
+
+  /** Set a node's parent without touching updated_at. */
+  setParentRaw(id: string, parentId: string): void {
+    this.db.prepare("UPDATE nodes SET parent_id = ? WHERE id = ?").run(parentId, id);
+  }
+
+  /** Move all children of one node to another, including removed ones. */
+  moveChildren(fromId: string, toId: string): void {
+    this.db.prepare("UPDATE nodes SET parent_id = ? WHERE parent_id = ?").run(toId, fromId);
   }
 
   hardDeleteNode(id: string): boolean {

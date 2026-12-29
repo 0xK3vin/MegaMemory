@@ -408,6 +408,7 @@ export async function resolveConflict(
     // Delete all conflict copies except the base
     for (const node of nodes) {
       if (node.id !== base.id) {
+        db.moveChildren(node.id, base.id);
         db.hardDeleteNode(node.id);
       }
     }
