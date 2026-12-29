@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { KnowledgeDB } from "../db.js";
+import { runResolve } from "../merge-cli.js";
 import {
   MergeEngine,
   nodesAreIdentical,
@@ -723,6 +724,76 @@ describe("MergeEngine", () => {
       expect(edges).toHaveLength(1);
       expect(edges[0].to_id).toBe("target::left");
 
+      output.close();
+    });
+  });
+
+  describe("nested concepts", () => {
+    it("points children at the conflicted copy of their parent", () => {
+      const left = createTmpDb("left.db");
+      const right = createTmpDb("right.db");
+      const outputPath = path.join(tmpDir, "output.db");
+
+      for (const [side, db] of [["Left", left.db], ["Right", right.db]] as const) {
+        insertTestNode(db, "auth", { summary: `${side} auth` });
+        insertTestNode(db, "auth/login", { summary: "Same", parent_id: "auth" });
+        insertTestNode(db, "auth/token", { summary: `${side} token`, parent_id: "auth" });
+      }
+      insertTestNode(right.db, "auth/logout", { parent_id: "auth" });
+
+      left.db.close();
+      right.db.close();
+
+      const result = engine.merge(left.path, right.path, outputPath);
+      expect(result.conceptConflicts).toBe(2);
+      expect(result.clean).toBe(2);
+
+      const output = new KnowledgeDB(outputPath);
+      expect(output.getNode("auth/login")!.parent_id).toBe("auth::left");
+      expect(output.getNode("auth/token::left")!.parent_id).toBe("auth::left");
+      expect(output.getNode("auth/token::right")!.parent_id).toBe("auth::right");
+      expect(output.getNode("auth/logout")!.parent_id).toBe("auth::right");
+      output.close();
+    });
+
+    it("merges a child that is stored before its parent", () => {
+      const left = createTmpDb("left.db");
+      const right = createTmpDb("right.db");
+      const outputPath = path.join(tmpDir, "output.db");
+
+      for (const { db } of [left, right]) {
+        insertTestNode(db, "login");
+        insertTestNode(db, "auth");
+        db.updateNode("login", { parent_id: "auth" });
+        db.close();
+      }
+
+      const result = engine.merge(left.path, right.path, outputPath);
+      expect(result.clean).toBe(2);
+
+      const output = new KnowledgeDB(outputPath);
+      expect(output.getNode("login")!.parent_id).toBe("auth");
+      output.close();
+    });
+
+    it.each(["left", "right"])("keeps every child on resolve --keep %s", async (keep) => {
+      const left = createTmpDb("left.db");
+      const right = createTmpDb("right.db");
+      const outputPath = path.join(tmpDir, "output.db");
+
+      insertTestNode(left.db, "auth", { summary: "Left auth" });
+      insertTestNode(left.db, "auth/login", { parent_id: "auth" });
+      insertTestNode(right.db, "auth", { summary: "Right auth" });
+      insertTestNode(right.db, "auth/logout", { parent_id: "auth" });
+
+      left.db.close();
+      right.db.close();
+
+      const { mergeGroups } = engine.merge(left.path, right.path, outputPath);
+      await runResolve([mergeGroups[0], "--keep", keep, "--db", outputPath]);
+
+      const output = new KnowledgeDB(outputPath);
+      expect(output.getChildren("auth").map((n) => n.id).sort()).toEqual(["auth/login", "auth/logout"]);
       output.close();
     });
   });

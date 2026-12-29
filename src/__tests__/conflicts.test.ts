@@ -211,4 +211,28 @@ describe("listConflicts tool", () => {
 
     output.close();
   });
+
+  it("resolveConflict keeps the children of both versions", async () => {
+    const left = createTmpDb("left.db");
+    const right = createTmpDb("right.db");
+    const outputPath = path.join(tmpDir, "output.db");
+
+    for (const [side, db] of [["left", left.db], ["right", right.db]] as const) {
+      insertTestNode(db, "auth", { summary: `Auth on ${side}` });
+      insertTestNode(db, `auth/${side}`);
+      db.updateNode(`auth/${side}`, { parent_id: "auth" });
+      db.close();
+    }
+
+    const { mergeGroups } = new MergeEngine().merge(left.path, right.path, outputPath);
+    const output = new KnowledgeDB(outputPath);
+    await resolveConflict(output, {
+      merge_group: mergeGroups[0],
+      resolved: { summary: "Auth" },
+      reason: "test",
+    });
+
+    expect(output.getChildren("auth").map((n) => n.id).sort()).toEqual(["auth/left", "auth/right"]);
+    output.close();
+  });
 });
