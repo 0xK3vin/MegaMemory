@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { KnowledgeDB } from "../db.js";
-import { updateConcept } from "../tools.js";
+import { createConcept, updateConcept } from "../tools.js";
 import { embed } from "../embeddings.js";
 import fs from "fs";
 import path from "path";
@@ -139,6 +139,23 @@ describe("updateConcept tool", () => {
     );
 
     expect(db.getNode("root")!.parent_id).toBeNull();
+  });
+
+  it("refreshes the stored embedding when only the kind changes", async () => {
+    const { id } = await createConcept(db, {
+      name: "Auth",
+      kind: "feature",
+      summary: "Validates tokens",
+    });
+    const updatedEmbedding = Buffer.from(new Float32Array([0, 1, 0]).buffer);
+    vi.mocked(embed).mockResolvedValueOnce(updatedEmbedding);
+
+    await updateConcept(db, { id, changes: { kind: "module" } });
+
+    expect(embed).toHaveBeenLastCalledWith("module: Auth — Validates tokens");
+    expect(db.getAllActiveNodesWithEmbeddings()).toMatchObject([
+      { id, kind: "module", embedding: updatedEmbedding },
+    ]);
   });
 
   it("does not regenerate embedding when only parent_id changes", async () => {
