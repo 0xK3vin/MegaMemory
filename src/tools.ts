@@ -228,9 +228,12 @@ export async function updateConcept(
     }
   }
 
-  // If summary or name changed, regenerate embedding
   let embedding: Buffer | undefined;
-  if (input.changes.summary !== undefined || input.changes.name !== undefined) {
+  if (
+    input.changes.name !== undefined ||
+    input.changes.kind !== undefined ||
+    input.changes.summary !== undefined
+  ) {
     const name = input.changes.name ?? existing.name;
     const kind = input.changes.kind ?? existing.kind;
     const summary = input.changes.summary ?? existing.summary;
