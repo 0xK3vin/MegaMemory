@@ -57,5 +57,8 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^4.0.18"
+  },
+  "optionalDependencies": {
+    "longmemory": "^2.1.6"
   }
 }

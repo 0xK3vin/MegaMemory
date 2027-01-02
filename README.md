@@ -45,6 +45,42 @@ npm install -g megamemory
 > [!NOTE]
 > Requires Node.js >= 18. The embedding model (~23MB) downloads automatically on first use.
 
+### Optional: LongMemory provider
+
+MegaMemory can optionally delegate memory storage to the official
+[`longmemory`](https://www.npmjs.com/package/longmemory) npm package (currently
+`2.1.6`). This feature is opt-in and lazy-loaded, so the default SQLite-backed
+knowledge graph is unchanged and `longmemory` is never imported unless you call
+the adapter.
+
+> [!NOTE]
+> `longmemory@2.1.6` requires Node.js >= 20 (MegaMemory itself supports >= 18)
+> and is declared as an optional dependency. Install it explicitly with
+> `npm install longmemory` if your package manager skips optional dependencies.
+> The persistent `store: "sqlite"` form also requires a working native
+> `better-sqlite3` binding for your Node.js version.
+
+```ts
+import { createLongMemoryProvider } from "megamemory/dist/longmemory.js";
+
+// In-memory; no service required.
+const memory = await createLongMemoryProvider({ user_id: "alice" });
+await memory.ingest("I prefer TypeScript");
+const result = await memory.recall("What language?");
+await memory.close();
+```
+
+To persist to SQLite, pass the verified options:
+
+```ts
+const memory = await createLongMemoryProvider({
+  store: "sqlite",
+  db_path: "./longmemory.db",
+  tenant_id: "acme",
+  user_id: "alice",
+});
+```
+
 ### Quick Start
 
 ```bash
